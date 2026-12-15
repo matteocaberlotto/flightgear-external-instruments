@@ -7,8 +7,7 @@ Start FlightGear with `--httpd=7777`, load the 737-800YV and power the instrumen
 ```powershell
 py -3 server.py
 ```
-
-Open http://127.0.0.1:7777 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
+Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
 
 ## Limitations
 This is an HTTP polling proof of concept, not the planned WebSocket renderer. It reads the full Canvas approximately twice per second (large payloads; do not use for prolonged flight if it slows the simulator). The first active Canvas named PFD is selected; captain-side disambiguation is not implemented. Fonts, clipping, transform ordering and visibility may differ from FlightGear. No ND yet. The browser hides stale instruments on request failure. Local viewer listens on loopback only. Keep the FlightGear HTTP interface off untrusted networks. Simulator use only.
@@ -36,3 +35,13 @@ The probe may automatically stop at its capture limit. If a browser blocks WebSo
 - `tests/`: baseline smoke tests.
 
 Keep the original repository LICENSE; this archive intentionally does not replace it. No aircraft snapshots, credentials or Git metadata are included.
+
+## Alpha 2 — experimental WebSocket viewer
+
+Keep the original HTTP viewer as a baseline. Start FlightGear with the 737-800YV and HTTP port 7777; open `websocket.html` locally in Chrome or Edge. No Python or install required. The endpoint defaults to Canvas texture[3]; check the correct index when switching aircraft. H hides controls; Fullscreen enters fullscreen. Disconnect clears the display. Stale data is hidden after two seconds without messages (even if the aircraft is static). The status shows total payload and messages. The first snapshot builds the SVG; subsequent value changes update only affected graphical elements. Structural changes rebuild the SVG. Removal handling is provisional, since no removals were present in the capture. Rendering retains Alpha 1 approximations (clipping, transforms and fonts). This is simulation-only software.
+
+Offline protocol replay (Node.js, no dependencies):
+
+    node tests/replay.cjs diagnostics/websocket-test.json
+
+The capture is intentionally not bundled. Browser and live connection still need Windows validation.

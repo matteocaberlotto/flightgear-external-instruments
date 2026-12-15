@@ -1,0 +1,1 @@
+function connectMirror(url, handlers){const ws=new WebSocket(url);ws.onopen=handlers.open;ws.onmessage=e=>{try{handlers.frame(JSON.parse(e.data),e.data.length);}catch(err){handlers.error(err);ws.close();}};ws.onerror=()=>handlers.error(Error('WebSocket connection error'));ws.onclose=handlers.close;return ws;}
