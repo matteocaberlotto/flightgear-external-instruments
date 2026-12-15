@@ -7,8 +7,9 @@ function pathData(n){const ops={0:['Z',0],2:['M',2],4:['L',2],6:['H',1],8:['V',1
 const I=[1,0,0,1,0,0];
 function mul(a,b){return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 function inverse(m){const [a,b,c,d,e,f]=m,det=a*d-b*c;if(!det)return null;return [d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det];}
-const matrices=n=>kids(n,'tf').map(t=>nums(t,'m')).filter(m=>m.length===6);
-const matrix=n=>matrices(n).reduce(mul,I);
+const matrices=n=>kids(n,'tf').filter(t=>![false,0,'false','0'].includes(val(t,'enabled',true))).map(t=>nums(t,'m')).filter(m=>m.length===6);
+// OSG applies transforms in index order to row vectors; SVG uses column vectors.
+const matrix=n=>matrices(n).reduce((acc,m)=>mul(m,acc),I);
 const svgMatrix=m=>'matrix('+m.join(' ')+')';
 class SvgRenderer {
   constructor(svg){this.svg=svg;this.elements=new Map();this.serial=0;}
@@ -17,7 +18,7 @@ class SvgRenderer {
   visit(n,parent){const e=this.make({group:'g',path:'path',text:'text'}[n.name],parent);this.elements.set(n.path,{e,n,clip:null});this.update(n);if(n.name==='group')for(const c of n.children)if(c.type==='-'&&['group','path','text'].includes(c.name))this.visit(c,e);}
   update(n){const entry=this.elements.get(n.path);if(!entry)return;const e=entry.e;const set=(k,v)=>v===undefined||v===null?e.removeAttribute(k):e.setAttribute(k,String(v));
     set('display',[false,0,'false','0'].includes(val(n,'visible',true))?'none':null);
-    set('transform',matrices(n).map(svgMatrix).join(' ')||null);
+    set('transform',svgMatrix(matrix(n))); 
     for(const k of ['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','stroke-dasharray'])set(k,val(n,k));
     this.updateClip(entry);
     // A changed ancestor transform also changes descendant global clipping.
@@ -45,4 +46,4 @@ class SvgRenderer {
   }
 
 }
-if(typeof module!=='undefined')module.exports={SvgRenderer,pathData,mul,inverse};
+if(typeof module!=='undefined')module.exports={SvgRenderer,pathData,mul,inverse,matrix};

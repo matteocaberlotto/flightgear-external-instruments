@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.1.0-alpha.3.1
+# FlightGear External Instruments — 0.1.0-alpha.3.2
 Experimental read-only PFD viewer. Python 3.10+ and a modern browser; no additional packages. No FlightGear or aircraft modifications.
 
 ## Run on Windows
@@ -51,3 +51,11 @@ The capture is intentionally not bundled. Browser and live connection still need
 Open `websocket.html` exactly as for Alpha 2. The WebSocket transport, property mirror and HTTP baseline are unchanged. SVG clip rectangles now use inverse transforms to anchor GLOBAL clips in Canvas coordinates (default), PARENT clips in parent coordinates, and LOCAL clips in element coordinates. Ancestor transform updates recompute descendant clips. Rectangle order is top, right, bottom, left.
 
 Run `node tests/clipping.cjs` and the existing replay test. The tests verify affine cancellation, rectangle dimensions and ancestor updates. Text metrics, drawing order and other rendering differences remain outside this iteration. Live Windows validation is required.
+
+## Alpha 3.2 — affine transform composition
+
+SimGear applies indexed transforms with OSG row-vector post-multiplication. SVG uses column vectors, so the equivalent composed matrix is built in reverse multiplication order. The same matrix is used by SVG and clipping calculations; disabled transforms are skipped. The implementation is generic and does not change the WebSocket protocol, sibling drawing order, text metrics or HTTP baseline. Six-component affine matrix transforms are supported as before; other transform encodings are not implemented in this iteration.
+
+Source reference: https://github.com/FlightGear/simgear/blob/next/simgear/canvas/elements/CanvasElement.cxx (Element::updateMatrix).
+
+Run `node tests/transforms.cjs`, `node tests/clipping.cjs`, and the replay test. All passed with the supplied 20-frame capture. Live browser verification is still required. Test text positions, speed/altitude rolling digits, compass, and the horizon during bank. Font differences are intentionally deferred.

@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict');
+const {SvgRenderer,matrix,mul}=require('../src/renderer/svg.js');
+const prop=(name,value,index=0)=>({name,value,index,children:[]});
+const tf=(m,index)=>({name:'tf',index,children:m.map((v,i)=>prop('m',v,i))});
+const node=(...children)=>({children});
+const t=[1,0,0,1,100,200],s=[2,0,0,3,0,0],r=[0,1,-1,0,0,0];
+assert.deepEqual(matrix(node(tf(t,1),tf(s,2))),[2,0,0,3,200,600]);
+assert.deepEqual(matrix(node(tf(s,2),tf(t,1))),[2,0,0,3,200,600]);
+assert.deepEqual(matrix(node(tf(t,1),tf(r,2))),[0,1,-1,0,-200,100]);
+const disabled=tf(s,2);disabled.children.push(prop('enabled',false));
+assert.deepEqual(matrix(node(tf(t,1),disabled)),t);
+class E{constructor(){this.children=[];this.attrs={};}appendChild(e){this.children.push(e);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attrs[k]=String(v);}removeAttribute(k){delete this.attrs[k];}}
+global.document={createElementNS:()=>new E()};
+const root={path:'/root',children:[prop('view',1024),prop('view',1024,1)]};
+const g={path:'/root/group',name:'group',type:'-',index:0,children:[tf(t,1),tf(s,2)]};
+const c={path:g.path+'/text',name:'text',type:'-',children:[tf(r,1),prop('text','123'),prop('clip','rect(10,90,80,5)')]};g.children.push(c);root.children.push(g);
+const renderer=new SvgRenderer(new E());renderer.build(root);
+const entry=renderer.elements.get(c.path);const read=e=>e.attrs.transform.match(/matrix\((.*)\)/)[1].split(' ').map(Number);
+const near=(a,b)=>a.forEach((v,i)=>assert(Math.abs(v-b[i])<1e-8));
+near(read(renderer.elements.get(g.path).e),[2,0,0,3,200,600]);
+near(mul(mul(matrix(g),matrix(c)),read(entry.clip.rect)),[1,0,0,1,0,0]);
+g.children[0].children[4].value=300;renderer.update(g);
+near(mul(mul(matrix(g),matrix(c)),read(entry.clip.rect)),[1,0,0,1,0,0]);
+console.log('Transform order, disabled transforms, SVG matrix and global clipping passed');
