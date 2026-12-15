@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.1.0-alpha.1
+# FlightGear External Instruments — 0.1.0-alpha.3.1
 Experimental read-only PFD viewer. Python 3.10+ and a modern browser; no additional packages. No FlightGear or aircraft modifications.
 
 ## Run on Windows
@@ -10,13 +10,13 @@ py -3 server.py
 Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
 
 ## Limitations
-This is an HTTP polling proof of concept, not the planned WebSocket renderer. It reads the full Canvas approximately twice per second (large payloads; do not use for prolonged flight if it slows the simulator). The first active Canvas named PFD is selected; captain-side disambiguation is not implemented. Fonts, clipping, transform ordering and visibility may differ from FlightGear. No ND yet. The browser hides stale instruments on request failure. Local viewer listens on loopback only. Keep the FlightGear HTTP interface off untrusted networks. Simulator use only.
+The legacy HTTP viewer is an HTTP polling proof of concept. It reads the full Canvas approximately twice per second (large payloads; do not use for prolonged flight if it slows the simulator). The first active Canvas named PFD is selected; captain-side disambiguation is not implemented. Fonts, clipping, transform ordering and visibility may differ from FlightGear. No ND yet. The browser hides stale instruments on request failure. Local viewer listens on loopback only. Keep the FlightGear HTTP interface off untrusted networks. Simulator use only.
 
 Future: JavaScript renderer and incremental WebSocket updates after verifying the protocol. Source intended for MIT; retain existing repository LICENSE.
 
 ## WebSocket investigation (`feature/websocket`)
 
-The existing HTTP viewer is unchanged. The directories under `src/` reserve the future architecture; no WebSocket renderer is implemented yet. The profile is descriptive only and is not loaded by the current viewer.
+The existing HTTP viewer is unchanged. The directories under `src/` contain the WebSocket renderer. The profile is descriptive only and is not loaded by the current viewer.
 
 1. Start FlightGear with the 737-800YV and powered instruments, using port 7777.
 2. Open `tools/websocket-probe.html` in Chrome or Edge on the simulator PC.
@@ -31,7 +31,7 @@ The probe may automatically stop at its capture limit. If a browser blocks WebSo
 - `tools/`: standalone diagnostics.
 - `diagnostics/`: reviewed captures, added manually.
 - `profiles/`: aircraft discovery metadata (future integration).
-- `src/connection`, `src/canvas`, `src/renderer`, `src/application`: reserved modules for the next implementation.
+- `src/connection`, `src/canvas`, `src/renderer`, `src/application`: WebSocket client modules.
 - `tests/`: baseline smoke tests.
 
 Keep the original repository LICENSE; this archive intentionally does not replace it. No aircraft snapshots, credentials or Git metadata are included.
@@ -45,3 +45,9 @@ Offline protocol replay (Node.js, no dependencies):
     node tests/replay.cjs diagnostics/websocket-test.json
 
 The capture is intentionally not bundled. Browser and live connection still need Windows validation.
+
+## Alpha 3.1 — clipping reference frames
+
+Open `websocket.html` exactly as for Alpha 2. The WebSocket transport, property mirror and HTTP baseline are unchanged. SVG clip rectangles now use inverse transforms to anchor GLOBAL clips in Canvas coordinates (default), PARENT clips in parent coordinates, and LOCAL clips in element coordinates. Ancestor transform updates recompute descendant clips. Rectangle order is top, right, bottom, left.
+
+Run `node tests/clipping.cjs` and the existing replay test. The tests verify affine cancellation, rectangle dimensions and ancestor updates. Text metrics, drawing order and other rendering differences remain outside this iteration. Live Windows validation is required.
