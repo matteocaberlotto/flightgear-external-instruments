@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.1.0-alpha.3.2
+# FlightGear External Instruments — 0.4.0-alpha
 Experimental read-only PFD viewer. Python 3.10+ and a modern browser; no additional packages. No FlightGear or aircraft modifications.
 
 ## Run on Windows
@@ -59,3 +59,9 @@ SimGear applies indexed transforms with OSG row-vector post-multiplication. SVG 
 Source reference: https://github.com/FlightGear/simgear/blob/next/simgear/canvas/elements/CanvasElement.cxx (Element::updateMatrix).
 
 Run `node tests/transforms.cjs`, `node tests/clipping.cjs`, and the replay test. All passed with the supplied 20-frame capture. Live browser verification is still required. Test text positions, speed/altitude rolling digits, compass, and the horizon during bank. Font differences are intentionally deferred.
+
+## Alpha 4 — Navigation Display and dual panel
+
+Open `panel.html` in Chrome/Edge with FlightGear running on port 7777. Select PFD + ND, PFD only or ND only. The two ND indices (6 and 7) were observed in the 737-800YV Canvas inventory; captain/first-officer assignment is not verified. H toggles the toolbar, and Fullscreen fills the monitor. Each visible instrument has a separate local WebSocket and SVG document, preventing clip-path ID collisions; hidden instruments are unloaded. Routine embedded status counters are hidden but connection errors and stale messages remain visible. `websocket.html` still defaults to PFD; use `websocket.html?texture=6&label=ND` for a standalone ND.
+
+The Alpha 3.2 renderer, property mirror and WebSocket transport are unchanged. Only the original PFD recording was available for replay. ND-specific element types (e.g. images) may not yet be rendered. Live ND fidelity and dual-panel performance remain unverified. No automatic discovery or aircraft modifications. Run `node tests/panel.cjs` alongside previous tests.

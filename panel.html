@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlightGear External Instruments — PFD + ND</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#ddd;font:14px system-ui;height:100vh;overflow:hidden}#panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;align-items:center}#panel.single{grid-template-columns:minmax(0,1fr)}iframe{width:100%;height:100%;border:0;min-width:0;background:black}iframe[hidden]{display:none}#toolbar{position:fixed;top:0;left:0;right:0;background:#222e;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px;z-index:2}#toolbar[hidden]{display:none}button,select{font:inherit}#message{color:#ffb86b}
+</style></head><body>
+<main id="panel"><iframe id="primary" title="Primary flight display"></iframe><iframe id="navigation" title="Navigation display"></iframe></main>
+<div id="toolbar"><label>Layout <select id="layout"><option value="both">PFD + ND</option><option value="pfd">PFD only</option><option value="nd">ND only</option></select></label><label>ND Canvas <select id="nd"><option value="6">6</option><option value="7">7</option></select></label><button id="reload">Reconnect</button><button id="full">Fullscreen</button><button id="hide">Hide controls</button><span>H: controls (click toolbar first if focus is inside a display)</span><span id="message" role="status"></span></div>
+<script src="src/application/panel.js"></script></body></html>

@@ -1,6 +1,18 @@
 {
   "aircraft": "737-800YV",
   "instruments": {
-    "PFD": {"name": "PFD", "placement": "pfdScreen", "observedPath": "/canvas/by-index/texture[3]"}
+    "PFD": {
+      "name": "PFD",
+      "placement": "pfdScreen",
+      "observedPath": "/canvas/by-index/texture[3]"
+    },
+    "ND": {
+      "name": "ND",
+      "observedPaths": [
+        "/canvas/by-index/texture[6]",
+        "/canvas/by-index/texture[7]"
+      ],
+      "sideVerified": false
+    }
   }
 }

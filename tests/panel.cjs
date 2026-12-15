@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const config=require('../src/application/view-config.js');
+const sources=require('../src/application/panel.js');
+assert.equal(config('').index,3);
+assert.equal(config('?texture=6&label=ND&embedded=1').endpoint,'ws://localhost:7777/PropertyTreeMirror/canvas/by-index/texture[6]');
+assert.equal(config('?texture=0').endpoint,'ws://localhost:7777/PropertyTreeMirror/canvas/by-index/texture');
+assert.equal(config('?texture=-1').index,3);
+assert.equal(config('?texture=7&embedded=1').embedded,true);
+assert.match(sources('both',6).navigation,/texture=6/);
+assert.match(sources('both',7).navigation,/texture=7/);
+assert.equal(sources('nd',6).primary,null);
+assert.equal(sources('pfd',6).navigation,null);
+console.log('Panel configuration tests passed');
