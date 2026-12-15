@@ -1,25 +1,49 @@
-function panelSources(layout, nd) {
-  const url=(index,label)=>`websocket.html?texture=${index}&label=${label}&embedded=1`;
-  return {primary:layout==='nd'?null:url(3,'PFD'), navigation:layout==='pfd'?null:url(nd===7?7:6,'ND')};
+function panelSources(layout, nd, primary=3, primaryLabel='PFD', navigationLabel='ND') {
+  const url=(index,label)=>index==null?null:`websocket.html?texture=${index}&label=${encodeURIComponent(label)}&embedded=1`;
+  return {primary:layout==='nd'?null:url(primary,primaryLabel),navigation:layout==='pfd'?null:url(nd,navigationLabel)};
 }
 if(typeof module!=='undefined')module.exports=panelSources;
 if(typeof document!=='undefined'){
   const get=id=>document.getElementById(id);
+  let items=[],aircraft='',busy=false;
+  const key=()=>`fei.panel.v1:${aircraft}`;
+  function read(){try{return aircraft?JSON.parse(localStorage.getItem(key())||'{}'):{};}catch{return {};}}
+  function save(){if(!aircraft||!items.length)return;try{localStorage.setItem(key(),JSON.stringify({primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value}));}catch{get('message').textContent='Preferences could not be saved';}}
   function update(force=false){
     const layout=get('layout').value;
-    const sources=panelSources(layout,Number(get('nd').value));
+    const p=items.find(x=>x.key===get('pfdSelect').value),n=items.find(x=>x.key===get('nd').value);
+    const sources=panelSources(layout,n?.index??null,p?.index??null,p?.name,n?.name);
     for(const [id,src] of Object.entries(sources)){
       const frame=get(id);frame.hidden=!src;
       if(!src){if(frame.getAttribute('src')!=='about:blank')frame.src='about:blank';}
       else if(force||frame.getAttribute('src')!==src)frame.src=src;
     }
-    get('panel').classList.toggle('single',layout!=='both');
+    get('panel').classList.toggle('single',layout!=='both'||!sources.primary||!sources.navigation);
   }
-  get('layout').onchange=()=>update();get('nd').onchange=()=>update();get('reload').onclick=()=>update(true);
+  function populate(saved){
+    const selection=choose(items,saved);
+    for(const [id,item] of [['pfdSelect',selection.primary],['nd',selection.navigation]]){
+      const select=get(id);select.replaceChildren();
+      for(const entry of items){const option=document.createElement('option');option.value=entry.key;option.textContent=`${entry.name} [${entry.index}]${entry.internal?' (internal)':''}`;select.appendChild(option);}
+      if(item)select.value=item.key;
+    }
+    get('layout').value=selection.layout;update(true);
+  }
+  async function scan(){
+    if(busy)return;busy=true;get('scan').disabled=true;get('message').textContent='Discovering…';
+    try{const result=await discover();items=result.items;aircraft=result.aircraft;populate(read());get('message').textContent=`${aircraft||'Unknown aircraft'} — ${items.length} active Canvas textures`;if(!items.length)get('message').textContent+='; power instruments and rescan';}
+    catch(e){get('message').textContent='Discovery failed: '+e.message+' — use launcher or manual indices';}
+    finally{busy=false;get('scan').disabled=false;}
+  }
+  get('manual').onclick=()=>{
+    const p=prompt('First Canvas index','3'),n=prompt('Second Canvas index','6');if(p===null||n===null||![p,n].every(x=>/^\d{1,5}$/.test(x)))return;
+    aircraft='';items=[...new Set([Number(p),Number(n)])].map(index=>({index,name:`Canvas ${index}`,key:String(index)}));populate({primary:String(Number(p)),navigation:String(Number(n))});get('message').textContent='Manual selection (not saved)';
+  };
+  for(const id of ['layout','pfdSelect','nd'])get(id).onchange=()=>{update();save();};
+  get('scan').onclick=scan;get('reload').onclick=()=>update(true);
   get('full').onclick=()=>document.documentElement.requestFullscreen().catch(e=>get('message').textContent=e.message);
   const toggle=()=>get('toolbar').hidden=!get('toolbar').hidden;
   get('hide').onclick=toggle;document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h')toggle();});
-  // Child documents are separate SVG ID namespaces. Relay H even for file:// frames.
   window.addEventListener('message',e=>{if(e.data==='fei-toggle-controls'&&[get('primary').contentWindow,get('navigation').contentWindow].includes(e.source))toggle();});
-  update();
+  update();scan();
 }

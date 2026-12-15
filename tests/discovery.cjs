@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {inventory,choose}=require('../src/application/discovery.js');
+const items=inventory(JSON.parse(fs.readFileSync(process.argv[2],'utf8')));
+assert.equal(items.length,8);
+assert.equal(choose(items).primary.index,3);
+assert.equal(choose(items).navigation.index,6);
+assert.equal(choose(items,{navigation:items.find(x=>x.index===7).key}).navigation.index,7);
+assert.equal(choose(items.map(x=>({...x,index:x.index+10})),{primary:choose(items).primary.key}).primary.index,13);
+assert.equal(choose([]).primary,undefined);
+console.log('Discovery and preference tests passed');

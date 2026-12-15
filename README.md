@@ -1,7 +1,15 @@
-# FlightGear External Instruments — 0.4.0-alpha
+# FlightGear External Instruments — 0.5.0-alpha
 Experimental read-only PFD viewer. Python 3.10+ and a modern browser; no additional packages. No FlightGear or aircraft modifications.
 
-## Run on Windows
+## Recommended: Alpha 5 panel on Windows
+
+Start FlightGear with HTTP port 7777 and power the instruments. Double-click `start-panel.cmd` (Python 3.10+ already used for Alpha 1), or run `py -3 launcher.py`. Open http://127.0.0.1:8766/panel.html if the browser does not open automatically. Discovery starts on page load; click Discover after changing aircraft or powering instruments. Select any two active Canvas textures and a layout. Preferences are stored locally per aircraft using Canvas name and occurrence, not numerical index. Duplicate names are ordered by index; captain/FO identification is not guaranteed. Internal textures are labelled, not hidden. H toggles controls. Dual layout has 10 px outer padding and 14 px gap.
+
+Alternatively open `panel.html` directly; discovery requires browser permission for cross-origin localhost HTTP requests. If blocked, use the launcher or Manual indices. The launcher binds to loopback and proxies only two fixed read-only metadata requests. Rendering and live updates still use direct WebSockets, not Python. No additional packages.
+
+Discovery is performed at startup and on demand, not continuously. Aircraft switches require Discover; unsupported Canvas element types may still be missing. Browser storage may be unavailable in file mode.
+
+## Legacy HTTP viewer
 Start FlightGear with `--httpd=7777`, load the 737-800YV and power the instruments. In PowerShell, from this directory:
 
 ```powershell
