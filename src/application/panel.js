@@ -8,7 +8,7 @@ if(typeof document!=='undefined'){
   let items=[],aircraft='',busy=false;
   const key=()=>`fei.panel.v1:${aircraft}`;
   function read(){try{return aircraft?JSON.parse(localStorage.getItem(key())||'{}'):{};}catch{return {};}}
-  function save(){if(!aircraft||!items.length)return;try{localStorage.setItem(key(),JSON.stringify({primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value}));}catch{get('message').textContent='Preferences could not be saved';}}
+  function save(){if(!aircraft||!items.length)return;try{localStorage.setItem(key(),JSON.stringify({primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value,advanced:get('advanced').checked}));}catch{get('message').textContent='Preferences could not be saved';}}
   function update(force=false){
     const layout=get('layout').value;
     const p=items.find(x=>x.key===get('pfdSelect').value),n=items.find(x=>x.key===get('nd').value);
@@ -20,26 +20,29 @@ if(typeof document!=='undefined'){
     }
     get('panel').classList.toggle('single',layout!=='both'||!sources.primary||!sources.navigation);
   }
-  function populate(saved){
-    const selection=choose(items,saved);
+  function populate(saved,force=false){
+    const displayed=visibleItems(items,get('advanced').checked);
+    const selection=choose(displayed,saved);
     for(const [id,item] of [['pfdSelect',selection.primary],['nd',selection.navigation]]){
-      const select=get(id);select.replaceChildren();
-      for(const entry of items){const option=document.createElement('option');option.value=entry.key;option.textContent=`${entry.name} [${entry.index}]${entry.internal?' (internal)':''}`;select.appendChild(option);}
-      if(item)select.value=item.key;
+      const select=get(id);select.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='None';select.appendChild(blank);
+      for(const entry of displayed){const option=document.createElement('option');option.value=entry.key;option.textContent=`${entry.name} [${entry.index}]${entry.internal?' (internal)':''}`;select.appendChild(option);}
+      select.value=item?.key||'';
     }
-    get('layout').value=selection.layout;update(true);
+    get('layout').value=selection.layout;update(force);
   }
   async function scan(){
     if(busy)return;busy=true;get('scan').disabled=true;get('message').textContent='Discovering…';
-    try{const result=await discover();items=result.items;aircraft=result.aircraft;populate(read());get('message').textContent=`${aircraft||'Unknown aircraft'} — ${items.length} active Canvas textures`;if(!items.length)get('message').textContent+='; power instruments and rescan';}
-    catch(e){get('message').textContent='Discovery failed: '+e.message+' — use launcher or manual indices';}
+    try{const result=await discover();items=result.items;aircraft=result.aircraft;const saved=read();get('advanced').checked=!!saved?.advanced;populate(saved,true);const useful=visibleItems(items);get('message').textContent=`${aircraft||'Unknown aircraft'} — ${useful.length} instrument canvases`;if(!useful.length)get('message').textContent+='; power instruments and rescan';else if(!useful.some(x=>/^pfd/i.test(x.name)))get('message').textContent+='; no Canvas named PFD';}
+    catch(e){items=[];aircraft='';populate({});get('message').textContent='Discovery failed: '+e.message+' — use launcher or manual indices';}
     finally{busy=false;get('scan').disabled=false;}
   }
   get('manual').onclick=()=>{
+    if(busy)return;
     const p=prompt('First Canvas index','3'),n=prompt('Second Canvas index','6');if(p===null||n===null||![p,n].every(x=>/^\d{1,5}$/.test(x)))return;
-    aircraft='';items=[...new Set([Number(p),Number(n)])].map(index=>({index,name:`Canvas ${index}`,key:String(index)}));populate({primary:String(Number(p)),navigation:String(Number(n))});get('message').textContent='Manual selection (not saved)';
+    aircraft='';get('advanced').checked=false;items=[...new Set([Number(p),Number(n)])].map(index=>({index,name:`Canvas ${index}`,key:String(index)}));populate({primary:String(Number(p)),navigation:String(Number(n))});get('message').textContent='Manual selection (not saved)';
   };
   for(const id of ['layout','pfdSelect','nd'])get(id).onchange=()=>{update();save();};
+  get('advanced').onchange=()=>{const saved={primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value};populate(saved);save();};
   get('scan').onclick=scan;get('reload').onclick=()=>update(true);
   get('full').onclick=()=>document.documentElement.requestFullscreen().catch(e=>get('message').textContent=e.message);
   const toggle=()=>get('toolbar').hidden=!get('toolbar').hidden;

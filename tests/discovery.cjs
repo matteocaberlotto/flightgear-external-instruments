@@ -9,3 +9,15 @@ assert.equal(choose(items,{navigation:items.find(x=>x.index===7).key}).navigatio
 assert.equal(choose(items.map(x=>({...x,index:x.index+10})),{primary:choose(items).primary.key}).primary.index,13);
 assert.equal(choose([]).primary,undefined);
 console.log('Discovery and preference tests passed');
+const {visibleItems}=require('../src/application/discovery.js');
+assert.equal(visibleItems(items).length,5);
+assert.equal(visibleItems(items,true).length,8);
+assert.equal(choose(items.filter(x=>x.internal)).primary,undefined);
+assert.equal(choose([items.find(x=>x.name==='PFD')]).navigation,undefined);
+assert.equal(choose([items.find(x=>x.name==='PFD')]).layout,'pfd');
+assert.equal(choose(items,{primary:'',navigation:''}).primary,undefined);
+assert.equal(choose(items,null).primary.index,3);
+const boeing=items.filter(x=>x.name==='ND'||x.internal);
+assert.equal(choose(boeing).primary.name,'ND');
+assert.notEqual(choose(boeing).primary.index,choose(boeing).navigation.index);
+console.log('Service canvas, missing PFD, single instrument and empty preference tests passed');

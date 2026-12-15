@@ -10,12 +10,14 @@ function inventory(root) {
     return {index:n.index,name,ordinal,key:JSON.stringify([name,ordinal]),internal:/^(Tooltip|SymbolCache)/i.test(name)};
   });
 }
+function visibleItems(items, advanced=false){return advanced?items:items.filter(x=>!x.internal);}
 function choose(items,saved={}){
+  if(!saved||typeof saved!=='object')saved={};
   const find=k=>items.find(x=>x.key===k);
   const useful=items.filter(x=>!x.internal);
-  const p=find(saved.primary)||useful.find(x=>/^pfd/i.test(x.name))||useful[0]||items[0];
-  const n=find(saved.navigation)||useful.find(x=>/^nd/i.test(x.name)&&x!==p)||useful.find(x=>x!==p)||items.find(x=>x!==p)||p;
-  return {primary:p,navigation:n,layout:['both','pfd','nd'].includes(saved.layout)?saved.layout:'both'};
+  const p=saved.primary===''?undefined:(find(saved.primary)||useful.find(x=>/^pfd/i.test(x.name))||useful[0]);
+  const n=saved.navigation===''?undefined:(find(saved.navigation)||useful.find(x=>/^nd/i.test(x.name)&&x!==p)||useful.find(x=>x!==p));
+  return {primary:p,navigation:n,layout:['both','pfd','nd'].includes(saved.layout)?saved.layout:(n?'both':'pfd')};
 }
 async function discover(){
   const base=location.protocol==='file:'?'http://localhost:7777/json':'/fg-json';
@@ -23,4 +25,4 @@ async function discover(){
   const [canvas,aircraft]=await Promise.all([get('/canvas?d=3'),get('/sim/aircraft?d=0')]);
   return {items:inventory(canvas),aircraft:typeof aircraft.value==='string'?aircraft.value:''};
 }
-if(typeof module!=='undefined')module.exports={inventory,choose};
+if(typeof module!=='undefined')module.exports={inventory,choose,visibleItems};

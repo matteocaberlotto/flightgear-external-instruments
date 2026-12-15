@@ -1,6 +1,52 @@
-const $=id=>document.getElementById(id);let ws,model,renderer,raf=0,dirty=new Set(),rebuild=false,frames=0,bytes=0,start=0,last=0,active=false;
-function stop(){if(ws){ws.onclose=null;ws.close();ws=null;}if(raf)cancelAnimationFrame(raf);raf=0;active=false;dirty.clear();$('pfd').replaceChildren();$('status').textContent='Disconnected';}
-function startLive(){stop();try{const url=new URL($('endpoint').value);if(url.protocol!=='ws:'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('Use a local FlightGear WebSocket endpoint');const prefix='/PropertyTreeMirror';if(!url.pathname.startsWith(prefix+'/'))throw Error('Invalid mirror path');model=new Mirror(decodeURIComponent(url.pathname.slice(prefix.length)));renderer=new SvgRenderer($('pfd'));frames=bytes=0;start=performance.now();last=start;active=true;rebuild=false;$('status').textContent='Connecting…';ws=connectMirror(url.href,{open:()=>$('status').textContent='Waiting for snapshot…',frame:(frame,size)=>{const change=model.apply(frame);frames++;bytes+=size;last=performance.now();rebuild||=change.structural;for(const n of change.dirty)dirty.add(n);if(!raf)raf=requestAnimationFrame(draw);},error:e=>{stop();$('status').textContent=e.message;},close:()=>{stop();$('status').textContent='Connection closed';}});}catch(e){stop();$('status').textContent=e.message;}}
-function draw(){raf=0;try{if(!model.tree)return;if(rebuild)renderer.build(model.tree);else for(const n of dirty)renderer.update(n);rebuild=false;dirty.clear();}catch(e){stop();$('status').textContent='Render error: '+e.message;}}
-setInterval(()=>{if(active&&frames){const age=performance.now()-last;$('pfd').style.visibility=age>2000?'hidden':'visible';$('status').textContent=`${age>2000?'STALE — no updates | ':''}${frames} frames | ${model.ids.size} nodes | ${(bytes/1024).toFixed(1)} KiB total`; }},250);
-$('connect').onclick=startLive;$('disconnect').onclick=stop;$('fullscreen').onclick=()=>document.documentElement.requestFullscreen().catch(e=>$('status').textContent=e.message);document.addEventListener('keydown',e=>{if(e.key==='h')$('controls').hidden=!$('controls').hidden;});startLive();
+/* One session per instrument; ignore callbacks from a superseded socket. */
+const $=id=>document.getElementById(id);
+let ws,model,renderer,raf=0,dirty=new Set(),rebuild=false,frames=0,bytes=0,start=0,last=0,active=false,generation=0;
+function stop(message='Disconnected'){
+  generation++;active=false;
+  if(ws){const old=ws;ws=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
+  if(raf)cancelAnimationFrame(raf);raf=0;dirty.clear();rebuild=false;
+  $('pfd').replaceChildren();$('pfd').style.visibility='hidden';$('status').textContent=message;
+}
+function startLive(){
+  stop();const session=generation;
+  try{
+    const url=new URL($('endpoint').value);
+    if(url.protocol!=='ws:'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('Use a local FlightGear WebSocket endpoint');
+    const prefix='/PropertyTreeMirror';if(!url.pathname.startsWith(prefix+'/'))throw Error('Invalid mirror path');
+    model=new Mirror(decodeURIComponent(url.pathname.slice(prefix.length)));renderer=new SvgRenderer($('pfd'));
+    frames=bytes=0;start=performance.now();last=start;active=true;$('status').textContent='Connecting…';
+    ws=connectMirror(url.href,{
+      open:()=>{if(session===generation)$('status').textContent='Waiting for snapshot…';},
+      frame:(frame,size)=>{
+        if(session!==generation)return;
+        const change=model.apply(frame);frames++;bytes+=size;last=performance.now();rebuild||=change.structural;
+        for(const n of change.dirty)dirty.add(n);
+        if(!raf)raf=requestAnimationFrame(()=>{if(session===generation)draw();});
+      },
+      error:e=>{if(session===generation)stop(e.message+' — reconnect');},
+      close:()=>{if(session===generation)stop('Connection closed — reconnect');}
+    });
+  }catch(e){stop(e.message);}
+}
+function draw(){
+  raf=0;
+  try{
+    if(!model.tree){$('pfd').replaceChildren();$('pfd').style.visibility='hidden';$('status').textContent='Waiting for Canvas…';return;}
+    if(rebuild)renderer.build(model.tree);else for(const n of dirty)renderer.update(n);
+    rebuild=false;dirty.clear();$('pfd').style.visibility='visible';
+  }catch(e){stop('Render error: '+e.message);}
+}
+function report(){
+  if(!active)return;
+  const now=performance.now(),age=now-last;
+  if(!model.tree){if(now-start>10000)stop('No Canvas snapshot — check instrument and reconnect');return;}
+  // Quiet streams are valid when a Canvas does not change. Never claim that
+  // the retained frame is fresh: show an explicit notice after two seconds.
+  const quiet=age>2000?`No updates for ${Math.floor(age/1000)} s — last received frame | `:'';
+  $('status').textContent=`${quiet}${frames} frames | ${model.ids.size} nodes | ${(bytes/1024).toFixed(1)} KiB total`;
+}
+setInterval(report,250);
+$('connect').onclick=startLive;$('disconnect').onclick=()=>stop();
+$('fullscreen').onclick=()=>document.documentElement.requestFullscreen().catch(e=>$('status').textContent=e.message);
+document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h')$('controls').hidden=!$('controls').hidden;});
+window.addEventListener('pagehide',()=>stop());startLive();
