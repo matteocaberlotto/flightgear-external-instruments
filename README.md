@@ -7,9 +7,32 @@ Start FlightGear with `--httpd=7777`, load the 737-800YV and power the instrumen
 ```powershell
 py -3 server.py
 ```
-Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
+
+Open http://127.0.0.1:7777 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
 
 ## Limitations
 This is an HTTP polling proof of concept, not the planned WebSocket renderer. It reads the full Canvas approximately twice per second (large payloads; do not use for prolonged flight if it slows the simulator). The first active Canvas named PFD is selected; captain-side disambiguation is not implemented. Fonts, clipping, transform ordering and visibility may differ from FlightGear. No ND yet. The browser hides stale instruments on request failure. Local viewer listens on loopback only. Keep the FlightGear HTTP interface off untrusted networks. Simulator use only.
 
 Future: JavaScript renderer and incremental WebSocket updates after verifying the protocol. Source intended for MIT; retain existing repository LICENSE.
+
+## WebSocket investigation (`feature/websocket`)
+
+The existing HTTP viewer is unchanged. The directories under `src/` reserve the future architecture; no WebSocket renderer is implemented yet. The profile is descriptive only and is not loaded by the current viewer.
+
+1. Start FlightGear with the 737-800YV and powered instruments, using port 7777.
+2. Open `tools/websocket-probe.html` in Chrome or Edge on the simulator PC.
+3. Click **Start capture**, change speed/altitude/attitude for a few seconds, then click **Stop and save JSON**. The endpoint is experimental; connection failures are useful diagnostic results too.
+4. Move the downloaded `websocket-test.json` into `diagnostics/` and inspect it before committing. Do not include credentials or unrelated data. Commit only the intended capture and push the feature branch.
+
+The probe may automatically stop at its capture limit. If a browser blocks WebSocket connections from a local file, serve the repository with `py -3 -m http.server 8766 --bind 127.0.0.1` and open `http://127.0.0.1:8766/tools/websocket-probe.html` instead.
+
+## Layout
+
+- Root Python and HTML files: working HTTP baseline.
+- `tools/`: standalone diagnostics.
+- `diagnostics/`: reviewed captures, added manually.
+- `profiles/`: aircraft discovery metadata (future integration).
+- `src/connection`, `src/canvas`, `src/renderer`, `src/application`: reserved modules for the next implementation.
+- `tests/`: baseline smoke tests.
+
+Keep the original repository LICENSE; this archive intentionally does not replace it. No aircraft snapshots, credentials or Git metadata are included.
