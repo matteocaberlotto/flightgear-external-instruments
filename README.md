@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.8.0-alpha
+# FlightGear External Instruments — 0.9.0-alpha
 
 Read-only external viewer for FlightGear **Canvas-based** instruments. Simulator use only. No changes to FlightGear or aircraft; native browser SVG and incremental WebSocket updates. MIT: retain the existing repository LICENSE.
 
@@ -16,6 +16,10 @@ Enable FlightGear HTTP on port 7777 and power the instruments. Open `panel.html`
 ## Stability behavior
 
 A quiet WebSocket can mean the Canvas is static. After two seconds without updates, retain the last received frame with an explicit notice. This is not a guarantee of freshness. A known disconnect/error blanks the instrument; reconnect manually. An absent initial Canvas snapshot times out after ten seconds. Obsolete socket callbacks cannot clear a newer session. Failed discovery clears the old selection instead of presenting it as current; rescan or use manual indices. No automatic reconnect across aircraft changes, since texture indices can change.
+
+## Dynamic path resilience
+
+Canvas paths may be incomplete while map layers are regenerated (for example while toggling ND waypoint/airport layers). The renderer validates indexed command and coordinate lists, suppresses only incomplete/unsupported path geometry, and automatically retries it when the mirror updates. It never keeps stale path geometry. Persistent path issues are reported in the status bar (hover for the property path); the remaining instrument stays live. Unknown commands remain unsupported. Synthetic regression tests reproduce a MoveTo command arriving before its coordinates, including out-of-order creation and deletion. The prior 77-frame A320 ND replay resolves all 78 cached image references without path issues. The specific live layer-switch capture is not available, so Windows/FlightGear validation is still required.
 
 ## ND map and cached symbols
 
@@ -40,6 +44,7 @@ From the repository root, with Node.js available:
     node tests/map.cjs
     node tests/references.cjs
     node tests/images.cjs
+    node tests/dynamic-paths.cjs
     node tests/discovery.cjs PATH_TO_CANVAS_JSON
     node tests/replay.cjs PATH_TO_WEBSOCKET_TEST_JSON [PATH_TO_REFERENCED_CANVAS_CAPTURE ...]
     python -m unittest discover -s tests

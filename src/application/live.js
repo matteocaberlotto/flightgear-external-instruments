@@ -6,7 +6,7 @@ function stop(message='Disconnected'){
   if(dependencies){dependencies.close();dependencies=null;}
   if(ws){const old=ws;ws=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
   if(raf)cancelAnimationFrame(raf);raf=0;dirty.clear();rebuild=false;
-  $('pfd').replaceChildren();$('pfd').style.visibility='hidden';$('status').textContent=message;
+  $('pfd').replaceChildren();$('pfd').style.visibility='hidden';$('status').textContent=message;$('status').title='';
 }
 function startLive(){
   stop();const session=generation;
@@ -47,8 +47,11 @@ function report(){
   dependencies.expire();
   const {pending,failed,limited}=dependencies.status();
   const missing=pending||failed||limited?'Canvas symbols incomplete — '+(pending?pending+' loading; ':'')+(failed?failed+' failed; ':'')+(limited?'limit reached; ':''):'';
+  const issues=[...(renderer.pathIssues||new Map()).entries()].filter(([,issue])=>Date.now()-issue.since>=1000);
+  const partial=issues.length?'Incomplete paths: '+issues.length+' — '+issues[0][1].message+' | ':'';
+  $('status').title=issues.map(([path,issue])=>path+': '+issue.message).join('\n');
   const quiet=age>2000?`No updates for ${Math.floor(age/1000)} s — last received frame | `:'';
-  $('status').textContent=`${missing}${quiet}${frames} frames | ${model.ids.size} nodes | ${(bytes/1024).toFixed(1)} KiB total`;
+  $('status').textContent=`${missing}${partial}${quiet}${frames} frames | ${model.ids.size} nodes | ${(bytes/1024).toFixed(1)} KiB total`;
 }
 setInterval(report,250);
 $('connect').onclick=startLive;$('disconnect').onclick=()=>stop();

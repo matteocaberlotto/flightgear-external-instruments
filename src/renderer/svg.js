@@ -4,7 +4,34 @@ const NS='http://www.w3.org/2000/svg';
 const kids=(n,k)=>n.children.filter(x=>x.name===k).sort((a,b)=>a.index-b.index);
 const val=(n,k,d)=>kids(n,k)[0]?.value??d;
 const nums=(n,k)=>kids(n,k).map(x=>Number(x.value));
-function pathData(n){const ops={0:['Z',0],2:['M',2],4:['L',2],6:['H',1],8:['V',1],10:['Q',4],12:['C',6],14:['T',2],16:['S',4],18:['A',5],20:['A',5],22:['A',5],24:['A',5]};const coords=nums(n,'coord');let pos=0;return nums(n,'cmd').map(code=>{const base=code&~1;const [op,count]=ops[base]||[];if(!op||pos+count>coords.length)throw Error('Unsupported path command '+code);let v=coords.slice(pos,pos+=count);if(op==='A')v=[...v.slice(0,3),Number(base>=22),Number(base===20||base===24),...v.slice(3)];return (code&1?op.toLowerCase():op)+' '+v.join(' ');}).join(' ');}
+const pathOps={0:['Z',0],2:['M',2],4:['L',2],6:['H',1],8:['V',1],10:['Q',4],12:['C',6],14:['T',2],16:['S',4],18:['A',5],20:['A',5],22:['A',5],24:['A',5]};
+class PathDataError extends Error{
+  constructor(message){super(message);this.name='PathDataError';}
+}
+function pathProperties(n,key){
+  const properties=kids(n,key);
+  // A dynamic list can be received over several mirror frames. Never
+  // collapse holes in the indexed arrays into a different geometry.
+  if(properties.some((p,i)=>p.index!==i||p.value===null||p.value===undefined||p.value===''||!Number.isFinite(Number(p.value))))
+    throw new PathDataError('Incomplete or invalid '+key+' array');
+  return properties.map(p=>Number(p.value));
+}
+function pathData(n){
+  const commands=pathProperties(n,'cmd'),coords=pathProperties(n,'coord');
+  let pos=0;const segments=[];
+  for(const code of commands){
+    const base=code&~1;
+    const [op,count]=Number.isInteger(code)&&code>=0&&code<=25?pathOps[base]||[]:[];
+    if(!op)throw new PathDataError('Unsupported path command '+code);
+    if(pos+count>coords.length)throw new PathDataError('Incomplete coordinates for path command '+code);
+    let v=coords.slice(pos,pos+=count);
+    if(op==='A')v=[...v.slice(0,3),Number(base>=22),Number(base===20||base===24),...v.slice(3)];
+    segments.push((code&1?op.toLowerCase():op)+' '+v.join(' '));
+  }
+  // Trailing coordinates can be leftover capacity; only consume those
+  // required by the command list, as the previous renderer did.
+  return segments.join(' ');
+}
 const I=[1,0,0,1,0,0];
 function mul(a,b){return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
 function inverse(m){const [a,b,c,d,e,f]=m,det=a*d-b*c;if(!det)return null;return [d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det];}
@@ -67,7 +94,8 @@ class SvgRenderer {
     use.setAttribute('href','#'+atlas.id);use.setAttribute('transform',svgMatrix([size[0]/w,0,0,size[1]/h,-x*size[0]/w,-y*size[1]/h]));
   }
   make(tag,parent){const e=document.createElementNS(NS,tag);parent.appendChild(e);return e;}
-  build(root){this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);this.registry=this.shared||{defs:this.defs,atlases:new Map(),serial:0};for(const n of ordered(root))this.visit(n,this.svg);}
+  build(root){const previousPathIssues=this.registry?.pathIssues;this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);this.registry=this.shared||{defs:this.defs,atlases:new Map(),serial:0,pathIssues:new Map(),previousPathIssues};for(const n of ordered(root))this.visit(n,this.svg);if(!this.shared)this.registry.previousPathIssues=null;}
+  get pathIssues(){return this.registry?.pathIssues||new Map();}
   visit(n,parent){const e=this.make(tags[n.name],parent);this.elements.set(n.path,{e,n,clip:null});this.update(n);if(isContainer(n))for(const c of ordered(n))this.visit(c,e);}
   update(n){const entry=this.elements.get(n.path);if(!entry)return;const e=entry.e;const set=(k,v)=>v===undefined||v===null?e.removeAttribute(k):e.setAttribute(k,String(v));
     set('display',[false,0,'false','0'].includes(val(n,'visible',true))?'none':null);
@@ -77,7 +105,20 @@ class SvgRenderer {
     this.updateClip(entry);
     // A changed ancestor transform also changes descendant global clipping.
     if(isContainer(n)) for(const [path,child] of this.elements) if(path.startsWith(n.path+'/')&&child.clip)this.updateClip(child);
-    if(n.name==='path')set('d',pathData(n));
+    if(n.name==='path'){
+      try{
+        set('d',pathData(n));
+        this.registry.pathIssues.delete(n.path);
+      }catch(error){
+        if(!(error instanceof PathDataError))throw error;
+        // An incomplete path is not a valid flight indication. Hide only
+        // that geometry (never retain a stale shape), and retry on the next
+        // mirror update or rebuild. Keep the rest of the Canvas live.
+        set('d',null);
+        const previous=this.registry.pathIssues.get(n.path)||this.registry.previousPathIssues?.get(n.path);
+        this.registry.pathIssues.set(n.path,{message:error.message,since:previous?.since??Date.now()});
+      }
+    }
     if(n.name==='image')this.updateImage(entry);
     if(n.name==='text'){e.textContent=String(val(n,'text',''));set('font-size',val(n,'character-size',24));set('font-family','Arial, Liberation Sans, sans-serif');set('text-anchor',({left:'start',center:'middle',right:'end'})[String(val(n,'alignment','left-baseline')).split('-')[0]]||'start');set('font-weight',String(val(n,'font','')).includes('Bold')?'bold':null);}
   }
@@ -101,4 +142,4 @@ class SvgRenderer {
   }
 
 }
-if(typeof module!=='undefined')module.exports={SvgRenderer,pathData,mul,inverse,matrix};
+if(typeof module!=='undefined')module.exports={SvgRenderer,pathData,PathDataError,mul,inverse,matrix};
