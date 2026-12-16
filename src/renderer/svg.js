@@ -11,18 +11,24 @@ const matrices=n=>kids(n,'tf').filter(t=>![false,0,'false','0'].includes(val(t,'
 // OSG applies transforms in index order to row vectors; SVG uses column vectors.
 const matrix=n=>matrices(n).reduce((acc,m)=>mul(m,acc),I);
 const svgMatrix=m=>'matrix('+m.join(' ')+')';
+const tags={group:'g',map:'g',path:'path',text:'text'};
+const isContainer=n=>n.name==='group'||n.name==='map';
+const drawable=n=>n.type==='-'&&Object.hasOwn(tags,n.name);
+const ordered=n=>n.children.filter(drawable).sort((a,b)=>Number(val(a,'z-index',0))-Number(val(b,'z-index',0)));
+
 class SvgRenderer {
   constructor(svg){this.svg=svg;this.elements=new Map();this.serial=0;}
   make(tag,parent){const e=document.createElementNS(NS,tag);parent.appendChild(e);return e;}
-  build(root){this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);for(const n of kids(root,'group'))this.visit(n,this.svg);}
-  visit(n,parent){const e=this.make({group:'g',path:'path',text:'text'}[n.name],parent);this.elements.set(n.path,{e,n,clip:null});this.update(n);if(n.name==='group')for(const c of n.children)if(c.type==='-'&&['group','path','text'].includes(c.name))this.visit(c,e);}
+  build(root){this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);for(const n of ordered(root))this.visit(n,this.svg);}
+  visit(n,parent){const e=this.make(tags[n.name],parent);this.elements.set(n.path,{e,n,clip:null});this.update(n);if(isContainer(n))for(const c of ordered(n))this.visit(c,e);}
   update(n){const entry=this.elements.get(n.path);if(!entry)return;const e=entry.e;const set=(k,v)=>v===undefined||v===null?e.removeAttribute(k):e.setAttribute(k,String(v));
     set('display',[false,0,'false','0'].includes(val(n,'visible',true))?'none':null);
     set('transform',svgMatrix(matrix(n))); 
     for(const k of ['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','stroke-dasharray'])set(k,val(n,k));
+    if(n.name==='map'&&val(n,'fill')===undefined)set('fill','none');
     this.updateClip(entry);
     // A changed ancestor transform also changes descendant global clipping.
-    if(n.name==='group') for(const [path,child] of this.elements) if(path.startsWith(n.path+'/')&&child.clip)this.updateClip(child);
+    if(isContainer(n)) for(const [path,child] of this.elements) if(path.startsWith(n.path+'/')&&child.clip)this.updateClip(child);
     if(n.name==='path')set('d',pathData(n));
     if(n.name==='text'){e.textContent=String(val(n,'text',''));set('font-size',val(n,'character-size',24));set('font-family','Arial, Liberation Sans, sans-serif');set('text-anchor',({left:'start',center:'middle',right:'end'})[String(val(n,'alignment','left-baseline')).split('-')[0]]||'start');set('font-weight',String(val(n,'font','')).includes('Bold')?'bold':null);}
   }

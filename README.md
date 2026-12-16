@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.6.0-alpha
+# FlightGear External Instruments — 0.7.0-alpha-map-preview
 
 Read-only external viewer for FlightGear **Canvas-based** instruments. Simulator use only. No changes to FlightGear or aircraft; native browser SVG and incremental WebSocket updates. MIT: retain the existing repository LICENSE.
 
@@ -17,9 +17,13 @@ Enable FlightGear HTTP on port 7777 and power the instruments. Open `panel.html`
 
 A quiet WebSocket can mean the Canvas is static. After two seconds without updates, retain the last received frame with an explicit notice. This is not a guarantee of freshness. A known disconnect/error blanks the instrument; reconnect manually. An absent initial Canvas snapshot times out after ten seconds. Obsolete socket callbacks cannot clear a newer session. Failed discovery clears the old selection instead of presenting it as current; rescan or use manual indices. No automatic reconnect across aircraft changes, since texture indices can change.
 
+## ND map preview
+
+The SVG renderer now traverses Canvas `map` containers, including visibility, transforms, clipping and layer z-index. Already projected coordinates are used directly; no geographic projection or navigation database is implemented. Verified by replaying the supplied A320 ND1 capture (77 frames; 28,663 initial property nodes) and rendering an offline SVG preview. Waypoint labels and route geometry are visible. Cached symbol images (`canvas://`) are still unsupported, and airport visibility was disabled in the supplied capture; live simulator validation is pending.
+
 ## Compatibility
 
-User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. The renderer, property mirror and WebSocket transport are unchanged from 0.5.0-alpha.
+User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. The WebSocket transport is unchanged from 0.6.0-alpha. This preview extends the property mirror and SVG renderer to support map containers.
 
 ## Tests
 
@@ -29,6 +33,7 @@ From the repository root, with Node.js available:
     node tests/live.cjs
     node tests/clipping.cjs
     node tests/transforms.cjs
+    node tests/map.cjs
     node tests/discovery.cjs PATH_TO_CANVAS_JSON
     node tests/replay.cjs PATH_TO_WEBSOCKET_TEST_JSON
     python -m unittest discover -s tests
