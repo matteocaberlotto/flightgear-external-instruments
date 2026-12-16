@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.7.0-alpha-map-preview
+# FlightGear External Instruments — 0.8.0-alpha
 
 Read-only external viewer for FlightGear **Canvas-based** instruments. Simulator use only. No changes to FlightGear or aircraft; native browser SVG and incremental WebSocket updates. MIT: retain the existing repository LICENSE.
 
@@ -17,13 +17,17 @@ Enable FlightGear HTTP on port 7777 and power the instruments. Open `panel.html`
 
 A quiet WebSocket can mean the Canvas is static. After two seconds without updates, retain the last received frame with an explicit notice. This is not a guarantee of freshness. A known disconnect/error blanks the instrument; reconnect manually. An absent initial Canvas snapshot times out after ten seconds. Obsolete socket callbacks cannot clear a newer session. Failed discovery clears the old selection instead of presenting it as current; rescan or use manual indices. No automatic reconnect across aircraft changes, since texture indices can change.
 
-## ND map preview
+## ND map and cached symbols
 
-The SVG renderer now traverses Canvas `map` containers, including visibility, transforms, clipping and layer z-index. Already projected coordinates are used directly; no geographic projection or navigation database is implemented. Verified by replaying the supplied A320 ND1 capture (77 frames; 28,663 initial property nodes) and rendering an offline SVG preview. Waypoint labels and route geometry are visible. Cached symbol images (`canvas://`) are still unsupported, and airport visibility was disabled in the supplied capture; live simulator validation is pending.
+The renderer traverses Canvas `map` containers, including visibility, transforms, clipping and layer z-index. Already projected coordinates are used directly; no geographic projection or navigation database is implemented.
+
+Canvas `image` nodes with local `canvas://by-index/texture[n]` sources are rendered from the referenced Canvas via a separate read-only PropertyTreeMirror WebSocket connection. Each referenced Canvas is rendered once as an SVG atlas and reused through SVG references with individual source rectangles, scaling and clipping. Normalized and pixel source rectangles are supported, including the bottom-origin source coordinates observed in the A320 capture. References are discovered automatically, deduplicated and limited to 16 per instrument; cycles are not rendered recursively. Independent model streams prevent numeric property ID collisions. Dependencies are closed on reconnect, disconnect or removal. Missing snapshots time out after ten seconds and failed dependencies are reported without blanking the rest of the display. Reconnect to retry.
+
+Offline validation: A320 ND1 capture (77 frames; 28,663 initial property nodes) and its SymbolCache capture (48 properties). All 78 image references resolved to a single atlas; rendered preview includes original magenta fix symbols, labels and route. Airports and radio navaids were switched off in this capture and still require live verification. Arbitrary raster-file images, opaque backgrounds of nested Canvas textures, and image-specific tint effects are not covered. No live simulator/browser test has been performed for this version.
 
 ## Compatibility
 
-User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. The WebSocket transport is unchanged from 0.6.0-alpha. This preview extends the property mirror and SVG renderer to support map containers.
+User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. This version adds map containers and referenced Canvas image support to the property mirror and SVG renderer.
 
 ## Tests
 
@@ -34,11 +38,13 @@ From the repository root, with Node.js available:
     node tests/clipping.cjs
     node tests/transforms.cjs
     node tests/map.cjs
+    node tests/references.cjs
+    node tests/images.cjs
     node tests/discovery.cjs PATH_TO_CANVAS_JSON
-    node tests/replay.cjs PATH_TO_WEBSOCKET_TEST_JSON
+    node tests/replay.cjs PATH_TO_WEBSOCKET_TEST_JSON [PATH_TO_REFERENCED_CANVAS_CAPTURE ...]
     python -m unittest discover -s tests
 
-The two capture-based tests require the previously recorded 737 inventory and WebSocket capture (not bundled). The live session tests use simulated socket and DOM objects, not a real browser. Inspect diagnostic captures before committing; never include credentials. `tools/websocket-probe.html` is the standalone recording tool.
+The two capture-based tests require recorded inventory and WebSocket captures (not bundled). The replay test accepts optional dependency captures following the main Canvas capture. The live session tests use simulated socket and DOM objects, not a real browser. Inspect diagnostic captures before committing; never include credentials. `tools/websocket-probe.html` is the standalone recording tool.
 
 ## Security and limitations
 

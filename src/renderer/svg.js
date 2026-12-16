@@ -1,4 +1,5 @@
 /* SVG renderer, matching the experimental HTTP renderer's conventions. */
+const canvasRef=typeof module!=='undefined'?require('../canvas/references.js').canvasReference:canvasReference;
 const NS='http://www.w3.org/2000/svg';
 const kids=(n,k)=>n.children.filter(x=>x.name===k).sort((a,b)=>a.index-b.index);
 const val=(n,k,d)=>kids(n,k)[0]?.value??d;
@@ -11,15 +12,62 @@ const matrices=n=>kids(n,'tf').filter(t=>![false,0,'false','0'].includes(val(t,'
 // OSG applies transforms in index order to row vectors; SVG uses column vectors.
 const matrix=n=>matrices(n).reduce((acc,m)=>mul(m,acc),I);
 const svgMatrix=m=>'matrix('+m.join(' ')+')';
-const tags={group:'g',map:'g',path:'path',text:'text'};
+const tags={group:'g',map:'g',path:'path',text:'text',image:'g'};
 const isContainer=n=>n.name==='group'||n.name==='map';
 const drawable=n=>n.type==='-'&&Object.hasOwn(tags,n.name);
 const ordered=n=>n.children.filter(drawable).sort((a,b)=>Number(val(a,'z-index',0))-Number(val(b,'z-index',0)));
 
 class SvgRenderer {
-  constructor(svg){this.svg=svg;this.elements=new Map();this.serial=0;}
+  constructor(svg,resolve=()=>null,shared=null,prefix=''){
+    this.svg=svg;this.resolve=resolve;this.shared=shared;this.prefix=prefix;this.elements=new Map();this.serial=0;
+  }
+  nextId(kind){return this.prefix+kind+(++this.serial);}
+  atlas(path){
+    const root=this.resolve(path);if(!root)return null;
+    const registry=this.registry;
+    const cached=registry.atlases.get(path);
+    if(cached)return cached.building?null:cached;
+    const size=nums(root,'size'),view=nums(root,'view');
+    if(size.length!==2||!size.every(v=>Number.isFinite(v)&&v>0))return null;
+    const bounds=view.length===2&&view.every(v=>Number.isFinite(v)&&v>0)?view:size;
+    const id='atlas'+(++registry.serial);
+    const atlas={id,size,view:bounds,building:true};registry.atlases.set(path,atlas);
+    const g=this.make('g',registry.defs);g.setAttribute('id',id);g.setAttribute('fill','none');
+    const renderer=new SvgRenderer(g,this.resolve,registry,id+'-');
+    renderer.build(root);atlas.building=false;return atlas;
+  }
+  updateImage(entry){
+    const {n,e}=entry;
+    const path=canvasRef(val(n,'src',''));
+    const atlas=path?this.atlas(path):null;
+    const size=nums(n,'size'),source=kids(n,'source')[0];
+    if(!atlas||size.length!==2||!size.every(v=>Number.isFinite(v)&&v>0)){
+      if(entry.image)entry.image.group.setAttribute('display','none');return;
+    }
+    const [tw,th]=atlas.size,[vw,vh]=atlas.view;
+    const normalized=![false,0,'false','0'].includes(source?val(source,'normalized',true):true);
+    const l=Number(source?val(source,'left',0):0)*(normalized?tw:1);
+    const r=Number(source?val(source,'right',normalized?1:tw):1)*(normalized?tw:1);
+    const t=Number(source?val(source,'top',0):0)*(normalized?th:1);
+    const b=Number(source?val(source,'bottom',normalized?1:th):1)*(normalized?th:1);
+    // Canvas texture source rectangles use the GL bottom-left origin.
+    const x=l*vw/tw,y=(th-b)*vh/th,w=(r-l)*vw/tw,h=(b-t)*vh/th;
+    if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0){
+      if(entry.image)entry.image.group.setAttribute('display','none');return;
+    }
+    if(!entry.image){
+      const cp=this.make('clipPath',this.defs);const id=this.nextId('imageclip');
+      cp.setAttribute('id',id);cp.setAttribute('clipPathUnits','userSpaceOnUse');
+      const rect=this.make('rect',cp),group=this.make('g',e),use=this.make('use',group);
+      group.setAttribute('clip-path','url(#'+id+')');entry.image={rect,group,use};
+    }
+    const {rect,group,use}=entry.image;
+    group.removeAttribute('display');
+    for(const [k,v] of Object.entries({x:0,y:0,width:size[0],height:size[1]}))rect.setAttribute(k,v);
+    use.setAttribute('href','#'+atlas.id);use.setAttribute('transform',svgMatrix([size[0]/w,0,0,size[1]/h,-x*size[0]/w,-y*size[1]/h]));
+  }
   make(tag,parent){const e=document.createElementNS(NS,tag);parent.appendChild(e);return e;}
-  build(root){this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);for(const n of ordered(root))this.visit(n,this.svg);}
+  build(root){this.svg.replaceChildren();this.elements.clear();this.serial=0;const s=nums(root,'view');const size=s.length===2?s:nums(root,'size');this.svg.setAttribute('viewBox',`0 0 ${size[0]} ${size[1]}`);this.defs=this.make('defs',this.svg);this.registry=this.shared||{defs:this.defs,atlases:new Map(),serial:0};for(const n of ordered(root))this.visit(n,this.svg);}
   visit(n,parent){const e=this.make(tags[n.name],parent);this.elements.set(n.path,{e,n,clip:null});this.update(n);if(isContainer(n))for(const c of ordered(n))this.visit(c,e);}
   update(n){const entry=this.elements.get(n.path);if(!entry)return;const e=entry.e;const set=(k,v)=>v===undefined||v===null?e.removeAttribute(k):e.setAttribute(k,String(v));
     set('display',[false,0,'false','0'].includes(val(n,'visible',true))?'none':null);
@@ -30,6 +78,7 @@ class SvgRenderer {
     // A changed ancestor transform also changes descendant global clipping.
     if(isContainer(n)) for(const [path,child] of this.elements) if(path.startsWith(n.path+'/')&&child.clip)this.updateClip(child);
     if(n.name==='path')set('d',pathData(n));
+    if(n.name==='image')this.updateImage(entry);
     if(n.name==='text'){e.textContent=String(val(n,'text',''));set('font-size',val(n,'character-size',24));set('font-family','Arial, Liberation Sans, sans-serif');set('text-anchor',({left:'start',center:'middle',right:'end'})[String(val(n,'alignment','left-baseline')).split('-')[0]]||'start');set('font-weight',String(val(n,'font','')).includes('Bold')?'bold':null);}
   }
   updateClip(entry){
@@ -37,7 +86,7 @@ class SvgRenderer {
     const match=raw.match(/^rect\(\s*(.*?)\s*\)$/i);
     const a=match?match[1].split(/[,\s]+/).map(Number):[];
     if(a.length!==4||!a.every(Number.isFinite)){e.removeAttribute('clip-path');return;}
-    if(!entry.clip){const cp=this.make('clipPath',this.defs);cp.setAttribute('id','clip'+(++this.serial));cp.setAttribute('clipPathUnits','userSpaceOnUse');entry.clip={cp,id:'clip'+this.serial,rect:this.make('rect',cp)};}
+    if(!entry.clip){const cp=this.make('clipPath',this.defs);const id=this.nextId('clip');cp.setAttribute('id',id);cp.setAttribute('clipPathUnits','userSpaceOnUse');entry.clip={cp,id,rect:this.make('rect',cp)};}
     const [t,r,b,l]=a;const {cp,rect}=entry.clip;
     const frame=String(val(n,'clip-frame','GLOBAL')).toUpperCase();
     let m=matrix(n);
