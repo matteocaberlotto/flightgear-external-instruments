@@ -56,12 +56,13 @@ The two capture-based tests require recorded inventory and WebSocket captures (n
 Keep FlightGear HTTP off untrusted networks. No remote access or simulator writes are implemented. Rendering supports a subset of Canvas elements; removal behavior remains preliminary. No legacy instrument renderer. Browser and simulator integration must be tested on Windows.
 
 ## Legacy HTTP viewer
+
 Start FlightGear with `--httpd=7777`, load the 737-800YV and power the instruments. In PowerShell, from this directory:
 
 ```powershell
 py -3 server.py
 ```
-Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
 
+Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
 
 The HTTP viewer is a historical polling baseline, not the recommended live implementation.

@@ -50,7 +50,7 @@ function report(){
   const issues=[...(renderer.pathIssues||new Map()).entries()].filter(([,issue])=>Date.now()-issue.since>=1000);
   const partial=issues.length?'Incomplete paths: '+issues.length+' — '+issues[0][1].message+' | ':'';
   $('status').title=issues.map(([path,issue])=>path+': '+issue.message).join('\n');
-  const quiet=age>2000?`No updates for ${Math.floor(age/1000)} s — last received frame | `:'';
+  const quiet=age>30000?`No updates for ${Math.floor(age/1000)} s — last received frame | `:'';
   $('status').textContent=`${missing}${partial}${quiet}${frames} frames | ${model.ids.size} nodes | ${(bytes/1024).toFixed(1)} KiB total`;
 }
 setInterval(report,250);
