@@ -24,6 +24,11 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.split('?')[0] not in ('/panel.html','/websocket.html') and self.path.split('?')[0] not in ASSETS:
             self.send_error(404); return
         super().do_GET()
+    def end_headers(self):
+        # Revalidate updated UI code when switching versions.
+        if self.path.split('?')[0] in ('/panel.html','/websocket.html') or self.path.split('?')[0] in ASSETS:
+            self.send_header('Cache-Control','no-cache')
+        super().end_headers()
     def do_HEAD(self): self.send_error(405)
 
 ASSETS = {'/'+p.relative_to(ROOT).as_posix() for p in (ROOT/'src').rglob('*.js')}

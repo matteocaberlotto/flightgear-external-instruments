@@ -11,39 +11,85 @@ function monitorProfile(search){
 function preferenceKey(aircraft,monitor){
   return 'fei.panel.v2:'+JSON.stringify([aircraft,monitor==='2'?'2':'1']);
 }
-function readPreferences(storage,aircraft,monitor){
-  if(!aircraft)return {};
+function loadPreferences(storage,aircraft,monitor){
+  if(!aircraft)return {prefs:{},state:'unknown-aircraft'};
   try{
     const current=storage.getItem(preferenceKey(aircraft,monitor));
-    // Preserve the original single-monitor preferences only for monitor 1.
-    const raw=current??(monitor==='1'?storage.getItem('fei.panel.v1:'+aircraft):null);
-    const saved=JSON.parse(raw??'{}');
-    return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};
-  }catch{return {};}
+    const legacy=current===null&&monitor==='1'?storage.getItem('fei.panel.v1:'+aircraft):null;
+    const raw=current??legacy;
+    if(raw===null)return {prefs:{},state:'new'};
+    const saved=JSON.parse(raw);
+    if(!saved||typeof saved!=='object'||Array.isArray(saved))throw Error('Invalid saved layout');
+    return {prefs:saved,state:legacy!==null?'legacy':'restored'};
+  }catch(e){return {prefs:{},state:'error',error:e.message};}
+}
+function readPreferences(storage,aircraft,monitor){
+  return loadPreferences(storage,aircraft,monitor).prefs;
 }
 function writePreferences(storage,aircraft,monitor,prefs){
-  if(!aircraft)return;
-  storage.setItem(preferenceKey(aircraft,monitor),JSON.stringify(prefs));
+  if(!aircraft)throw Error('Aircraft not identified');
+  const key=preferenceKey(aircraft,monitor),raw=JSON.stringify(prefs);
+  storage.setItem(key,raw);
+  if(storage.getItem(key)!==raw)throw Error('Storage read-back failed');
 }
 function monitorURL(href,monitor){
   const url=new URL(href);
   url.searchParams.set('monitor',monitor==='2'?'2':'1');
   return url.href;
 }
-if(typeof module!=='undefined')module.exports=Object.assign(panelSources,{monitorProfile,preferenceKey,readPreferences,writePreferences,monitorURL});
+if(typeof module!=='undefined')module.exports=Object.assign(panelSources,{monitorProfile,preferenceKey,loadPreferences,readPreferences,writePreferences,monitorURL});
 if(typeof document!=='undefined'){
   const get=id=>document.getElementById(id);
   let items=[],aircraft='',busy=false;
-  const monitor=monitorProfile(location.search);
-  get('monitor').value=monitor;
-  document.title='FlightGear External Instruments — Monitor '+monitor;
+  let monitor=monitorProfile(location.search);
+  function profileTitle(){
+    get('monitor').value=monitor;
+    document.title='FlightGear External Instruments — Monitor '+monitor;
+  }
+  profileTitle();
+  function persistence(message,error=false){
+    const node=get('persistence');
+    node.textContent='Monitor '+monitor+(aircraft?' · '+aircraft:'')+' — '+message;
+    node.dataset.error=String(error);
+  }
+  function currentPrefs(){
+    return {primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value,advanced:get('advanced').checked};
+  }
+  function save(){
+    if(busy){persistence('Wait for discovery',true);return;}
+    if(!aircraft||!items.length){persistence('Not saved: aircraft or canvases unavailable',true);return;}
+    try{
+      writePreferences(localStorage,aircraft,monitor,currentPrefs());
+      persistence('Layout saved');
+    }catch(e){persistence('Save failed: '+e.message,true);}
+  }
+  function restore(force=false){
+    let result;
+    try{result=loadPreferences(localStorage,aircraft,monitor);}
+    catch(e){result={prefs:{},state:'error',error:e.message};}
+    get('advanced').checked=!!result.prefs.advanced;
+    populate(result.prefs,force);
+    if(result.state==='unknown-aircraft')persistence('No aircraft ID; saving unavailable',true);
+    else if(result.state==='error')persistence('Load failed: '+result.error,true);
+    else if(result.state==='new')persistence('No saved layout; using defaults');
+    else {
+      const current=currentPrefs();
+      const missing=['primary','navigation'].some(k=>typeof result.prefs[k]==='string'&&result.prefs[k]!==current[k]);
+      persistence(missing?'Saved layout loaded; some instruments unavailable':result.state==='legacy'?'Previous layout restored':'Layout restored',missing);
+    }
+  }
   get('monitor').onchange=()=>{
-    // Navigate rather than mutate shared state: each tab's URL determines its
-    // profile even after refresh or restoring the browser session.
-    location.assign(monitorURL(location.href,get('monitor').value));
+    if(busy){get('monitor').value=monitor;return;}
+    const next=get('monitor').value==='2'?'2':'1';
+    if(next===monitor)return;
+    const url=monitorURL(location.href,next);
+    try{history.replaceState(null,'',url);}
+    catch{location.assign(url);return;}
+    monitor=next;
+    profileTitle();
+    if(aircraft&&items.length)restore(true);
+    else{persistence('Discover aircraft before saving',true);scan();}
   };
-  function read(){try{return readPreferences(localStorage,aircraft,monitor);}catch{return {};}}
-  function save(){if(!aircraft||!items.length)return;try{writePreferences(localStorage,aircraft,monitor,{primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value,advanced:get('advanced').checked});}catch{get('message').textContent='Preferences could not be saved';}}
   function update(force=false){
     const layout=get('layout').value;
     const p=items.find(x=>x.key===get('pfdSelect').value),n=items.find(x=>x.key===get('nd').value);
@@ -66,19 +112,19 @@ if(typeof document!=='undefined'){
     get('layout').value=selection.layout;update(force);
   }
   async function scan(){
-    if(busy)return;busy=true;get('scan').disabled=true;get('message').textContent='Discovering…';
-    try{const result=await discover();items=result.items;aircraft=result.aircraft;const saved=read();get('advanced').checked=!!saved?.advanced;populate(saved,true);const useful=visibleItems(items);get('message').textContent=`${aircraft||'Unknown aircraft'} — ${useful.length} instrument canvases`;if(!useful.length)get('message').textContent+='; power instruments and rescan';else if(!useful.some(x=>/^pfd/i.test(x.name)))get('message').textContent+='; no Canvas named PFD';}
-    catch(e){items=[];aircraft='';populate({});get('message').textContent='Discovery failed: '+e.message+' — use launcher or manual indices';}
-    finally{busy=false;get('scan').disabled=false;}
+    if(busy)return;busy=true;get('scan').disabled=true;get('monitor').disabled=true;get('save').disabled=true;get('message').textContent='Discovering…';persistence('Discovering…');
+    try{const result=await discover();items=result.items;aircraft=result.aircraft;restore(true);const useful=visibleItems(items);get('message').textContent=`${aircraft||'Unknown aircraft'} — ${useful.length} instrument canvases`;if(!useful.length)get('message').textContent+='; power instruments and rescan';else if(!useful.some(x=>/^pfd/i.test(x.name)))get('message').textContent+='; no Canvas named PFD';}
+    catch(e){items=[];aircraft='';populate({});get('message').textContent='Discovery failed: '+e.message+' — use launcher or manual indices';persistence('Not saved: discovery failed',true);}
+    finally{busy=false;get('scan').disabled=false;get('monitor').disabled=false;get('save').disabled=false;}
   }
   get('manual').onclick=()=>{
     if(busy)return;
     const p=prompt('First Canvas index','3'),n=prompt('Second Canvas index','6');if(p===null||n===null||![p,n].every(x=>/^\d{1,5}$/.test(x)))return;
-    aircraft='';get('advanced').checked=false;items=[...new Set([Number(p),Number(n)])].map(index=>({index,name:`Canvas ${index}`,key:String(index)}));populate({primary:String(Number(p)),navigation:String(Number(n))});get('message').textContent='Manual selection (not saved)';
+    aircraft='';get('advanced').checked=false;items=[...new Set([Number(p),Number(n)])].map(index=>({index,name:`Canvas ${index}`,key:String(index)}));populate({primary:String(Number(p)),navigation:String(Number(n))});get('message').textContent='Manual selection (not saved)';persistence('Manual indices; saving unavailable',true);
   };
   for(const id of ['layout','pfdSelect','nd'])get(id).onchange=()=>{update();save();};
   get('advanced').onchange=()=>{const saved={primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value};populate(saved);save();};
-  get('scan').onclick=scan;get('reload').onclick=()=>update(true);
+  get('save').onclick=save;get('scan').onclick=scan;get('reload').onclick=()=>update(true);
   get('full').onclick=()=>document.documentElement.requestFullscreen().catch(e=>get('message').textContent=e.message);
   const toggle=()=>get('toolbar').hidden=!get('toolbar').hidden;
   get('hide').onclick=toggle;document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h')toggle();});

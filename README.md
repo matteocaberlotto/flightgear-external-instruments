@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.10.0-alpha
+# FlightGear External Instruments — 0.11.0-alpha
 
 Read-only external viewer for FlightGear **Canvas-based** instruments. Simulator use only. No changes to FlightGear or aircraft; native browser SVG and incremental WebSocket updates. MIT: retain the existing repository LICENSE.
 
@@ -20,13 +20,17 @@ Open two browser windows (not just two tabs in the same window) using the same
 browser profile and local server. Assign Monitor 1 in the first window and
 Monitor 2 in the second using the toolbar. Move each window to its physical
 screen and set its instruments, single/dual layout, and service-canvas option.
-Each selection is saved separately per aircraft. The monitor selector is a
+Each selection is saved separately per aircraft. The toolbar reports the profile
+and aircraft, whether a stored layout was restored, and any storage failure.
+Use **Save layout** to explicitly save even an unchanged selection; successful
+writes are immediately read back. Switching the monitor profile loads the
+other layout without a page reload where the browser supports URL replacement. The monitor selector is a
 logical profile number, not OS-level screen detection. It is encoded in the URL:
 
 - http://127.0.0.1:8766/panel.html?monitor=1
 - http://127.0.0.1:8766/panel.html?monitor=2
 
-Bookmark both URLs and reopen the same two windows when needed. Fullscreen is
+Use the same exact host (127.0.0.1, not localhost) and browser profile for both windows; file URLs, private sessions and different hosts may have separate storage. Bookmark both URLs and reopen the same two windows when needed. Fullscreen is
 per window. Using the same monitor number in two windows intentionally shares
 preferences. Discover again after the aircraft/FG1000 initializes. The browser
 does not automatically position windows on physical monitors.
@@ -56,6 +60,7 @@ User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard
 From the repository root, with Node.js available:
 
     node tests/panel.cjs
+    node tests/panel-ui.cjs
     node tests/live.cjs
     node tests/clipping.cjs
     node tests/transforms.cjs
