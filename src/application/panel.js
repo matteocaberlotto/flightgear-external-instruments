@@ -2,13 +2,48 @@ function panelSources(layout, nd, primary=3, primaryLabel='PFD', navigationLabel
   const url=(index,label)=>index==null?null:`websocket.html?texture=${index}&label=${encodeURIComponent(label)}&embedded=1`;
   return {primary:layout==='nd'?null:url(primary,primaryLabel),navigation:layout==='pfd'?null:url(nd,navigationLabel)};
 }
-if(typeof module!=='undefined')module.exports=panelSources;
+// The monitor is selected explicitly in each tab's URL (not the physical
+// display number reported by the OS). Browser storage is isolated by aircraft
+// and monitor, while URLs can be bookmarked/reopened independently.
+function monitorProfile(search){
+  return new URLSearchParams(search).get('monitor')==='2'?'2':'1';
+}
+function preferenceKey(aircraft,monitor){
+  return 'fei.panel.v2:'+JSON.stringify([aircraft,monitor==='2'?'2':'1']);
+}
+function readPreferences(storage,aircraft,monitor){
+  if(!aircraft)return {};
+  try{
+    const current=storage.getItem(preferenceKey(aircraft,monitor));
+    // Preserve the original single-monitor preferences only for monitor 1.
+    const raw=current??(monitor==='1'?storage.getItem('fei.panel.v1:'+aircraft):null);
+    const saved=JSON.parse(raw??'{}');
+    return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};
+  }catch{return {};}
+}
+function writePreferences(storage,aircraft,monitor,prefs){
+  if(!aircraft)return;
+  storage.setItem(preferenceKey(aircraft,monitor),JSON.stringify(prefs));
+}
+function monitorURL(href,monitor){
+  const url=new URL(href);
+  url.searchParams.set('monitor',monitor==='2'?'2':'1');
+  return url.href;
+}
+if(typeof module!=='undefined')module.exports=Object.assign(panelSources,{monitorProfile,preferenceKey,readPreferences,writePreferences,monitorURL});
 if(typeof document!=='undefined'){
   const get=id=>document.getElementById(id);
   let items=[],aircraft='',busy=false;
-  const key=()=>`fei.panel.v1:${aircraft}`;
-  function read(){try{return aircraft?JSON.parse(localStorage.getItem(key())||'{}'):{};}catch{return {};}}
-  function save(){if(!aircraft||!items.length)return;try{localStorage.setItem(key(),JSON.stringify({primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value,advanced:get('advanced').checked}));}catch{get('message').textContent='Preferences could not be saved';}}
+  const monitor=monitorProfile(location.search);
+  get('monitor').value=monitor;
+  document.title='FlightGear External Instruments — Monitor '+monitor;
+  get('monitor').onchange=()=>{
+    // Navigate rather than mutate shared state: each tab's URL determines its
+    // profile even after refresh or restoring the browser session.
+    location.assign(monitorURL(location.href,get('monitor').value));
+  };
+  function read(){try{return readPreferences(localStorage,aircraft,monitor);}catch{return {};}}
+  function save(){if(!aircraft||!items.length)return;try{writePreferences(localStorage,aircraft,monitor,{primary:get('pfdSelect').value,navigation:get('nd').value,layout:get('layout').value,advanced:get('advanced').checked});}catch{get('message').textContent='Preferences could not be saved';}}
   function update(force=false){
     const layout=get('layout').value;
     const p=items.find(x=>x.key===get('pfdSelect').value),n=items.find(x=>x.key===get('nd').value);

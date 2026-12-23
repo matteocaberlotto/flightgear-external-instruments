@@ -1,4 +1,4 @@
-# FlightGear External Instruments — 0.9.0-alpha
+# FlightGear External Instruments — 0.10.0-alpha
 
 Read-only external viewer for FlightGear **Canvas-based** instruments. Simulator use only. No changes to FlightGear or aircraft; native browser SVG and incremental WebSocket updates. MIT: retain the existing repository LICENSE.
 
@@ -9,9 +9,27 @@ Enable FlightGear HTTP on port 7777 and power the instruments. Open `panel.html`
 - **Discover** after changing aircraft or powering instruments. Discovery runs on startup and on demand, not continuously.
 - Choose one or two instruments independently. **None** leaves a slot empty. Use **Manual indices** if discovery is unavailable.
 - Service canvases (Tooltip and SymbolCache) are hidden by default. Enable **Service canvases** to inspect them. Other names are not filtered by guesswork.
-- Preferences are saved per aircraft in browser storage, by name and occurrence rather than index. Duplicate names are ordered by index; captain/FO identification is not guaranteed. Storage may be unavailable in file mode.
+- Preferences are saved independently per aircraft **and monitor profile** in browser storage, by name and occurrence rather than index. Duplicate names are ordered by index; captain/FO identification is not guaranteed. Storage may be unavailable in file mode.
+- Existing single-monitor preferences are read as Monitor 1 until it is saved in the new format. Monitor 2 starts independent. No old preference is deleted.
 - **Reconnect** reloads the selected instruments; **Discover** also refreshes the inventory. H toggles controls; Fullscreen fills the monitor. Dual layout retains 10 px padding and 14 px gap.
 - The standalone `websocket.html` remains available, e.g. `websocket.html?texture=6&label=ND`.
+
+## Two physical monitors
+
+Open two browser windows (not just two tabs in the same window) using the same
+browser profile and local server. Assign Monitor 1 in the first window and
+Monitor 2 in the second using the toolbar. Move each window to its physical
+screen and set its instruments, single/dual layout, and service-canvas option.
+Each selection is saved separately per aircraft. The monitor selector is a
+logical profile number, not OS-level screen detection. It is encoded in the URL:
+
+- http://127.0.0.1:8766/panel.html?monitor=1
+- http://127.0.0.1:8766/panel.html?monitor=2
+
+Bookmark both URLs and reopen the same two windows when needed. Fullscreen is
+per window. Using the same monitor number in two windows intentionally shares
+preferences. Discover again after the aircraft/FG1000 initializes. The browser
+does not automatically position windows on physical monitors.
 
 ## Stability behavior
 
@@ -31,7 +49,7 @@ Offline validation: A320 ND1 capture (77 frames; 28,663 initial property nodes) 
 
 ## Compatibility
 
-User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. This version adds map containers and referenced Canvas image support to the property mirror and SVG renderer.
+User-reported live validation: 737-800YV PFD/ND, A320, A330, MD-11. The standard 777 inventory contains two ND and one MFD Canvas, but no named PFD. The optional separate External Instruments Legacy add-on can provide FlightGear’s own FG1000 PFD and MFD as Canvas instruments. Legacy XML/texture instruments are outside the scope of this renderer. Other aircraft and Canvas element types require individual validation. This version adds map containers and referenced Canvas image support to the property mirror and SVG renderer.
 
 ## Tests
 
@@ -56,13 +74,12 @@ The two capture-based tests require recorded inventory and WebSocket captures (n
 Keep FlightGear HTTP off untrusted networks. No remote access or simulator writes are implemented. Rendering supports a subset of Canvas elements; removal behavior remains preliminary. No legacy instrument renderer. Browser and simulator integration must be tested on Windows.
 
 ## Legacy HTTP viewer
-
 Start FlightGear with `--httpd=7777`, load the 737-800YV and power the instruments. In PowerShell, from this directory:
 
 ```powershell
 py -3 server.py
 ```
-
 Open http://127.0.0.1:8765 and press F11 for fullscreen. Stop the server with Ctrl+C. Optional `--host`, `--port`, `--viewer-port` flags. Offline test: `py -3 server.py --snapshot PATH_TO_JSON`.
+
 
 The HTTP viewer is a historical polling baseline, not the recommended live implementation.
